@@ -179,6 +179,7 @@ class EaselActivity : Activity() {
         bar.addView(tile("↩️\nUndo") { easel.undo() }, LinearLayout.LayoutParams(dp(78), dp(72)).apply { marginEnd = dp(6) })
         bar.addView(tile("⬇️\nMore paper") { easel.scrollBy(easel.height * 0.85f) }, LinearLayout.LayoutParams(dp(96), dp(72)).apply { marginEnd = dp(6) })
         bar.addView(tile("🧻\nNew paper") { easel.newPaper() }, LinearLayout.LayoutParams(dp(96), dp(72)).apply { marginEnd = dp(6) })
+        bar.addView(tile("💾\nSave") { saveToPhotos() }, LinearLayout.LayoutParams(dp(78), dp(72)).apply { marginEnd = dp(6) })
         bar.addView(tile("✓\nDone", Color.parseColor("#1D9E75"), Color.WHITE) { finish() }, LinearLayout.LayoutParams(dp(82), dp(72)))
         root.addView(scrollable(bar))
 
@@ -219,6 +220,15 @@ class EaselActivity : Activity() {
         EaselRoll.color = c
         colorViews.forEach { (color, v) -> v.selectedDot = color == c }
         if (EaselRoll.brush == Brush.ERASER) pickBrush(Brush.CRAYON)   // picking a color means "draw again"
+    }
+
+    private fun saveToPhotos() {
+        val art = easel.wholeRoll()
+        if (art == null) {
+            android.widget.Toast.makeText(this, "Draw something first!", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        Gallery.saveAsync(this, art, "Easel")
     }
 
     override fun onPause() {
@@ -287,6 +297,31 @@ class EaselActivity : Activity() {
             EaselRoll.strokes.clear()
             EaselRoll.scrollY = 0f
             redraw()
+        }
+
+        /**
+         * The whole drawn stretch of the roll, top scribble to bottom scribble, on paper,
+         * full width. Very long rolls are scaled down to stay under ~8000 px tall.
+         * Null when nothing has been drawn.
+         */
+        fun wholeRoll(): Bitmap? {
+            val drawn = EaselRoll.strokes.filter { it.brush != Brush.ERASER }
+            if (drawn.isEmpty() || width == 0) return null
+            val margin = 40 * dp
+            val top = max(0f, drawn.minOf { it.bounds.top - it.width } - margin)
+            val bottom = max(top + height * 0.5f, drawn.maxOf { it.bounds.bottom + it.width } + margin)
+            val tall = bottom - top
+            val scale = min(1f, 8000f / tall)
+            val out = Bitmap.createBitmap(max(1, (width * scale).toInt()), max(1, (tall * scale).toInt()), Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            c.scale(scale, scale)
+            c.translate(0f, -top)
+            c.drawRect(0f, top, width.toFloat(), bottom, paperPaint)
+            for (s in EaselRoll.strokes) {
+                if (s.bounds.bottom + s.width < top || s.bounds.top - s.width > bottom) continue
+                c.drawPath(s.path(), EaselTextures.paint(s, dp))
+            }
+            return out
         }
 
         /** What's on screen now, for the widget, or null if this stretch of paper is blank. */

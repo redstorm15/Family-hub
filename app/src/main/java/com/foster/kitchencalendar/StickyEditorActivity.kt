@@ -23,6 +23,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -125,6 +126,7 @@ class StickyEditorActivity : Activity() {
             drawView.clear(); textBox.setText(""); textBox.visibility = View.GONE; hideKeyboard()
         }
         action("Aa", Color.WHITE) { startTyping() }
+        action("💾  Save", Color.WHITE) { saveToPhotos() }
         if (existing) action("🗑  Throw away", Color.parseColor("#F7C1C1")) { throwAway() }
         action("✓  Stick it!", Color.parseColor("#1D9E75"), Color.WHITE) { save() }
         column.addView(row2)
@@ -162,6 +164,29 @@ class StickyEditorActivity : Activity() {
         }
         WidgetUpdater.request(this, WidgetKind.STICKY)
         finish()
+    }
+
+    /** The note exactly as it looks (paper, words and drawing) on a white margin, into Photos. */
+    private fun saveToPhotos() {
+        if (textBox.text.isNullOrBlank() && drawView.export() == null) {
+            android.widget.Toast.makeText(this, "Draw or write something first!", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        hideKeyboard()
+        val cursor = textBox.isCursorVisible
+        textBox.isCursorVisible = false
+        val w = noteFrame.width; val h = noteFrame.height
+        if (w == 0 || h == 0) return
+        val scale = max(1f, 1600f / max(w, h))          // crisp even from a small screen
+        val pad = (h * 0.06f).toInt()
+        val out = Bitmap.createBitmap(((w + 2 * pad) * scale).toInt(), ((h + 2 * pad) * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        c.scale(scale, scale)
+        c.translate(pad.toFloat(), pad.toFloat())
+        noteFrame.draw(c)
+        textBox.isCursorVisible = cursor
+        Gallery.saveAsync(this, out, "Sticky note")
     }
 
     private fun throwAway() {
